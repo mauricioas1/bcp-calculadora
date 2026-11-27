@@ -5,14 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Calculadora BCP</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/roadcard-logo.svg') }}">
 </head>
 <body>
   <main class="shell">
     <header class="topbar">
       <div>
+        <img class="brand-logo" src="{{ url_for('static', filename='img/roadcard-logo.svg') }}" alt="Roadcard" width="73" height="59">
         <p class="eyebrow">Pontos de Complexidade de Negócios</p>
         <h1>Calculadora BCP</h1>
-        <p class="intro">Classifique uma história pela complexidade de negócio e obtenha uma estimativa objetiva.</p>
+        <p class="intro intro-lead">Transforme a complexidade de negócio em uma medida objetiva.</p>
+        <p class="intro">O BCP (Business Complexity Points) é uma unidade de medida de software fundamentada em critérios padronizados e cálculos matemáticos, reduzindo a subjetividade e promovendo estimativas consistentes, mensuráveis e rastreáveis.</p>
       </div>
       <div class="scale" aria-label="Escala de pontos Fibonacci">
         <span>XS <b>1</b></span><span>S <b>2</b></span><span>M <b>3</b></span><span>L <b>5</b></span><span>XL <b>8</b></span>
@@ -22,85 +25,232 @@
     <section class="ai-card">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">Classificação automática</p>
           <h2>Descreva a história</h2>
         </div>
-        <span class="ai-badge">IA + BCP</span>
       </div>
-      <p class="ai-help">Cole o escopo da funcionalidade. A IA identifica regras, interface e integrações, explica cada nota e calcula o total.</p>
-      <textarea id="story-description" maxlength="6000" rows="5" placeholder="Ex.: Como cliente, quero um checkout onde escolho o frete, aplico cupom com validação de validade e pago via PIX integrado ao banco..."></textarea>
-      <div class="ai-actions">
-        <button id="classify-button" class="primary-button" type="button">Classificar com IA <span aria-hidden="true">&#8594;</span></button>
-        <small id="ai-status">A classificação usa a matriz BCP configurada no servidor.</small>
+      <p class="ai-help">Cole o escopo da funcionalidade. O cálculo identifica regras, interface e integrações, explica o tamanho de cada dimensão e calcula o total.</p>
+      <textarea id="story-description" rows="5" aria-label="Descrição da história" placeholder="Ex.: Como cliente, quero um checkout onde escolho o frete, aplico cupom com validação de validade e pago via PIX integrado ao banco..."></textarea>
+
+      <div class="attachments" id="attachments">
+        <div class="attachments-head">
+          <div>
+            <h3 id="attachments-title">Telas e protótipos <span class="optional">opcional</span></h3>
+            <p class="attachments-help">PNG, JPG ou WEBP, até <span id="max-image-mb">5</span> MB cada. As imagens complementam a análise do texto.</p>
+          </div>
+          <span id="attachments-counter" class="attachments-counter" aria-live="polite">0 de 6</span>
+        </div>
+        <input id="image-input" class="visually-hidden" type="file" multiple accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" aria-describedby="attachments-title">
+        <label id="dropzone" class="dropzone" for="image-input">
+          <span class="dropzone-icon" aria-hidden="true">＋</span>
+          <span>Arraste as imagens para cá ou <u>escolha os arquivos</u></span>
+        </label>
+        <div id="attachments-errors" class="attachments-errors" role="alert"></div>
+        <ol id="attachments-list" class="attachments-list" aria-label="Imagens anexadas"></ol>
+        <div class="attachments-footer">
+          <p id="privacy-note" class="privacy-note">No modo local, as imagens são analisadas neste servidor e não são enviadas a terceiros. Mesmo assim, evite telas com dados pessoais ou financeiros reais.</p>
+          <button id="remove-all" class="link-button" type="button" hidden>Remover todas</button>
+        </div>
+        <input id="replace-input" class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" tabindex="-1" aria-hidden="true">
       </div>
-      <div id="ai-justifications" class="justifications" hidden></div>
+
+      <fieldset class="mode-selector">
+        <legend>Modo de análise</legend>
+        <label class="mode-option">
+          <input type="radio" name="analysis-mode" value="local" checked>
+          <span><strong>Local</strong> <small>Padrão. Texto e imagens processados neste servidor, sem internet.</small></span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="analysis-mode" value="inteligente">
+          <span><strong>Inteligente (IA)</strong> <small id="ai-mode-note">Usa o Google Gemini. Texto e imagens são enviados ao provedor.</small></span>
+        </label>
+      </fieldset>
+
+      <section id="review-panel" class="review-panel" aria-labelledby="review-title" hidden>
+        <div class="review-head">
+          <div>
+            <h3 id="review-title">Revise os elementos identificados</h3>
+            <p class="review-help">A análise local é uma sugestão. Só os elementos marcados em "Considerar" entram no cálculo. Corrija tipos e rótulos, descarte o que não faz parte da história e adicione o que faltou.</p>
+          </div>
+        </div>
+        <ul id="review-limitations" class="review-limitations"></ul>
+        <div id="review-screens" class="review-screens"></div>
+        <div class="review-actions">
+          <button id="review-confirm" class="primary-button" type="button">
+            <span class="spinner" aria-hidden="true"></span><span class="button-label">Confirmar e calcular</span> <span class="button-arrow" aria-hidden="true">&#8594;</span>
+          </button>
+          <button id="review-back" class="secondary-button" type="button">Voltar</button>
+        </div>
+      </section>
+
+      <div class="ai-actions" id="main-actions">
+        <button id="classify-button" class="primary-button" type="button">
+          <span class="spinner" aria-hidden="true"></span><span class="button-label">Calcular BCP</span> <span class="button-arrow" aria-hidden="true">&#8594;</span>
+        </button>
+        <small id="ai-status" role="status"></small>
+      </div>
+      <div id="failure-actions" class="failure-actions" hidden>
+        <button id="retry-button" class="secondary-button" type="button">Tentar novamente</button>
+        <button id="text-only-button" class="secondary-button" type="button">Calcular só com o texto</button>
+        <button id="use-local-button" class="secondary-button" type="button" hidden>Usar o modo local</button>
+      </div>
     </section>
 
-    <section class="workspace">
-      <form id="bcp-form" class="calculator">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">Nova história</p>
-            <h2>Onde está a complexidade?</h2>
-          </div>
-          <span class="required">3 dimensões</span>
+    <dialog id="image-dialog" class="image-dialog" aria-labelledby="image-dialog-title">
+      <div class="image-dialog-head">
+        <h3 id="image-dialog-title"></h3>
+        <button id="image-dialog-close" class="icon-button" type="button" aria-label="Fechar">&times;</button>
+      </div>
+      <img id="image-dialog-img" alt="">
+    </dialog>
+
+    <section class="analysis" aria-labelledby="analysis-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="analysis-title">Onde está a complexidade?</h2>
         </div>
+        <span class="required">3 dimensões</span>
+      </div>
 
-        <label class="field-label" for="story-name">Nome da história</label>
-        <input id="story-name" name="story-name" type="text" placeholder="Ex.: Aprovar solicitação de crédito" maxlength="100" required>
-
-        <div class="dimension-grid">
-          <fieldset class="dimension" data-category="business_rules">
-            <legend><span class="number">01</span> Regras de negócio</legend>
-            <p>Fórmulas, validações e decisões do processo.</p>
-            <select aria-label="Complexidade das regras de negócio" required>
-              <option value="">Selecione</option><option value="XS">XS · 1</option><option value="S">S · 2</option><option value="M">M · 3</option><option value="L">L · 5</option><option value="XL">XL · 8</option>
-            </select>
-          </fieldset>
-
-          <fieldset class="dimension" data-category="interface_elements">
-            <legend><span class="number">02</span> Elementos de interface</legend>
-            <p>Telas, formulários e elementos estáticos ou dinâmicos.</p>
-            <select aria-label="Complexidade dos elementos de interface" required>
-              <option value="">Selecione</option><option value="XS">XS · 1</option><option value="S">S · 2</option><option value="M">M · 3</option><option value="L">L · 5</option><option value="XL">XL · 8</option>
-            </select>
-          </fieldset>
-
-          <fieldset class="dimension" data-category="boundaries">
-            <legend><span class="number">03</span> Integrações e fronteiras</legend>
-            <p>Banco, dispositivos e serviços internos ou remotos.</p>
-            <select aria-label="Complexidade das integrações e fronteiras" required>
-              <option value="">Selecione</option><option value="XS">XS · 1</option><option value="S">S · 2</option><option value="M">M · 3</option><option value="L">L · 5</option><option value="XL">XL · 8</option>
-            </select>
-          </fieldset>
+      <div id="summary" class="summary" aria-live="polite" hidden>
+        <div class="summary-total">
+          <p class="eyebrow">Total</p>
+          <div class="result-number"><span id="current-total">0</span> <small>BCP</small></div>
         </div>
+        <div class="summary-body">
+          <p class="eyebrow">Principal fonte de complexidade</p>
+          <p id="summary-main" class="summary-main"></p>
+          <p id="summary-text" class="summary-text"></p>
+          <div id="distribution-bar" class="distribution-bar" role="img"></div>
+          <ul id="distribution-legend" class="distribution-legend"></ul>
+        </div>
+      </div>
 
-        <button class="primary-button" type="submit">Calcular BCP <span aria-hidden="true">→</span></button>
-        <p id="form-message" class="form-message" role="alert"></p>
+      <div id="analysis-meta" class="analysis-meta" hidden>
+        <div class="analysis-mode">
+          <p class="block-title">Tipo de análise</p>
+          <p id="analysis-mode-text"></p>
+        </div>
+        <div id="visual-summary" class="visual-summary" hidden>
+          <p class="block-title">Contribuição das imagens</p>
+          <p id="visual-contribution"></p>
+          <p class="block-title">Principais elementos de interface identificados</p>
+          <ul id="visual-elements" class="chip-list"></ul>
+        </div>
+        <div id="human-review" class="human-review" hidden>
+          <p class="block-title">Pontos para validação humana</p>
+          <ul id="human-review-list"></ul>
+        </div>
+        <div id="visual-limitations" class="visual-limitations" hidden>
+          <p class="block-title">Limitações da análise visual local</p>
+          <ul id="visual-limitations-list"></ul>
+        </div>
+      </div>
+
+      <div class="dimension-grid">
+        <article class="dimension" data-category="business_rules">
+          <h3><span class="number">01</span> Regras de negócio</h3>
+          <p class="dimension-description">Fórmulas, validações e decisões do processo.</p>
+          <div class="dimension-result" hidden></div>
+        </article>
+
+        <article class="dimension" data-category="interface_elements">
+          <h3><span class="number">02</span> Elementos de interface</h3>
+          <p class="dimension-description">Telas, formulários e elementos estáticos ou dinâmicos.</p>
+          <div class="dimension-result" hidden></div>
+        </article>
+
+        <article class="dimension" data-category="boundaries">
+          <h3><span class="number">03</span> Integrações e fronteiras</h3>
+          <p class="dimension-description">Banco, dispositivos e serviços internos ou remotos.</p>
+          <div class="dimension-result" hidden></div>
+        </article>
+      </div>
+
+      <p id="factor-legend" class="factor-legend" hidden>
+        <span class="factor-type factor-fato">Fato</span> está escrito na história
+        <span class="factor-type factor-indicio">Indício</span> a história sugere, sem afirmar
+        <span class="factor-type factor-inferencia">Inferência</span> conclusão da análise
+      </p>
+
+      <details id="analysis-details" class="analysis-details" hidden>
+        <summary>Detalhes da análise</summary>
+        <div id="technical-details" class="technical-details"></div>
+      </details>
+
+      <details id="visual-details" class="analysis-details" hidden>
+        <summary>Evidências da análise visual</summary>
+        <div id="visual-evidence" class="visual-evidence"></div>
+      </details>
+    </section>
+
+    <section id="specialty" class="specialty" aria-labelledby="specialty-title" hidden>
+      <div class="section-heading">
+        <div>
+          <h2 id="specialty-title">Distribuição da complexidade por especialidade</h2>
+          <p id="specialty-status" class="specialty-status">Calculado automaticamente</p>
+        </div>
+        <button id="specialty-validate" class="outline-button" type="button">Validar distribuição</button>
+      </div>
+
+      <div id="specialty-cards" class="specialty-cards" aria-live="polite"></div>
+      <div id="specialty-bar" class="distribution-bar specialty-bar" role="img"></div>
+      <ul id="specialty-legend" class="distribution-legend"></ul>
+      <p id="specialty-justification" class="specialty-justification"></p>
+
+      <div class="table-scroll">
+        <table class="specialty-table">
+          <caption class="visually-hidden">Distribuição dos pontos BCP por dimensão e especialidade</caption>
+          <thead>
+            <tr><th scope="col">Dimensão</th><th scope="col">BCP</th><th scope="col">Back-end</th><th scope="col">Front-end</th><th scope="col">A definir</th><th scope="col">Base</th></tr>
+          </thead>
+          <tbody id="specialty-rows"></tbody>
+          <tfoot id="specialty-foot"></tfoot>
+        </table>
+      </div>
+
+      <div id="specialty-highlights" class="specialty-highlights"></div>
+      <div id="specialty-review" class="human-review" hidden>
+        <p class="block-title">Pontos para validação humana</p>
+        <ul id="specialty-review-list"></ul>
+      </div>
+      <p id="specialty-disclaimer" class="specialty-disclaimer"></p>
+
+      <form id="specialty-form" class="specialty-form" hidden novalidate>
+        <p class="block-title">Validar distribuição</p>
+        <p class="specialty-form-help">Ajuste a participação do Back-end em cada dimensão (o Front-end recebe o restante). O BCP total não muda.</p>
+        <div id="specialty-sliders" class="specialty-sliders"></div>
+        <label class="field">Justificativa do ajuste <span class="muted">(obrigatória, mínimo de 15 caracteres)</span>
+          <textarea id="specialty-justification-input" rows="3" maxlength="500" required></textarea>
+        </label>
+        <label class="field">Responsável <span class="muted">(opcional)</span>
+          <input id="specialty-responsible" type="text" maxlength="80">
+        </label>
+        <p id="specialty-form-error" class="form-error" role="alert"></p>
+        <div class="specialty-form-actions">
+          <button class="primary-button" type="submit"><span class="button-label">Aplicar validação</span></button>
+          <button id="specialty-cancel" class="outline-button" type="button">Cancelar</button>
+        </div>
       </form>
 
-      <aside class="result-panel" aria-live="polite">
-        <p class="eyebrow">Resultado atual</p>
-        <div class="result-number"><span id="current-total">0</span> <small>BCP</small></div>
-        <p class="result-copy">Some as três dimensões para obter a complexidade da história.</p>
-        <div class="breakdown" id="breakdown">
-          <div><span>Regras de negócio</span><b>—</b></div>
-          <div><span>Elementos de interface</span><b>—</b></div>
-          <div><span>Integrações e fronteiras</span><b>—</b></div>
-        </div>
-      </aside>
+      <div id="specialty-audit" class="specialty-audit" hidden>
+        <p class="block-title">Histórico de ajustes</p>
+        <ol id="specialty-audit-list"></ol>
+      </div>
+      <button id="specialty-export" class="link-button specialty-export" type="button">Exportar memória de cálculo (JSON)</button>
+
+      <details id="specialty-memory" class="analysis-details">
+        <summary>Memória de cálculo</summary>
+        <div id="specialty-memory-body" class="specialty-memory"></div>
+      </details>
     </section>
 
     <section class="history-section">
-      <div class="section-heading">
-        <div><p class="eyebrow">Memória da sessão</p><h2>Histórias calculadas</h2></div>
-        <strong id="session-total">0 BCP</strong>
-      </div>
-      <div id="history" class="history-list">
-        <p class="empty-state">As histórias que você calcular aparecerão aqui.</p>
-      </div>
+      <div id="history" class="history-list">      </div>
     </section>
   </main>
+  <script src="{{ url_for('static', filename='attachments.js') }}"></script>
+  <script src="{{ url_for('static', filename='review.js') }}"></script>
+  <script src="{{ url_for('static', filename='distribution.js') }}"></script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

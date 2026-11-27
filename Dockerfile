@@ -4,10 +4,18 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# libgomp1: biblioteca OpenMP usada por OpenCV/onnxruntime em algumas versões (análise visual local).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
 
-COPY app.py .
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt \
+    # Falha o build cedo se a análise visual local não conseguir carregar (modelos de OCR já vêm no pacote).
+    && python -c "import cv2, onnxruntime, rapidocr, PIL; print('analise visual local: ok')"
+
+COPY app.py local_classifier.py explanation.py uploads.py multimodal.py ./
+COPY visual ./visual
 COPY templates ./templates
 COPY static ./static
 

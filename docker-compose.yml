@@ -8,3 +8,6 @@ services:
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      BCP_MAX_IMAGE_MB: ${BCP_MAX_IMAGE_MB:-5}
+      BCP_MAX_REQUEST_MB: ${BCP_MAX_REQUEST_MB:-20}
+      BCP_DEFAULT_MODE: ${BCP_DEFAULT_MODE:-local}
