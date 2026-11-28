@@ -10,6 +10,7 @@ from explanation import (  # noqa: E402
     CATEGORIES,
     LEVELS,
     build_analysis,
+    build_objective,
     build_summary,
     distribution,
     extract_snippet,
@@ -203,3 +204,107 @@ class SnippetTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SplitSuggestionTest(unittest.TestCase):
+    def test_small_story_is_not_split(self):
+        analysis = local_analysis("Como usuário, quero ver meu saldo na tela inicial do aplicativo.")
+        self.assertEqual(analysis["split_suggestion"], {"recommended": False, "reasons": [], "how": []})
+
+    def test_far_above_xl_interface_recommends_split(self):
+        story = "Como gestor, quero uma tela nova com " + ", ".join(["campo"] * 25) + " e botão salvar."
+        suggestion = local_analysis(story)["split_suggestion"]
+        self.assertTrue(suggestion["recommended"])
+        self.assertTrue(any("elementos de interface" in reason for reason in suggestion["reasons"]))
+        self.assertTrue(any("por tela" in tip for tip in suggestion["how"]))
+
+    def test_barely_xl_interface_is_not_split(self):
+        story = "Como gestor, quero uma tela nova com " + ", ".join(["campo"] * 11) + "."
+        analysis = local_analysis(story)
+        self.assertEqual(analysis["dimensions"]["interface_elements"]["size"], "XL")
+        self.assertFalse(analysis["split_suggestion"]["recommended"])
+
+    def test_two_xl_dimensions_recommend_split_in_ai_mode(self):
+        sizes = {"business_rules": "XL", "interface_elements": "XL", "boundaries": "M"}
+        engine = {c: {"tamanho": s, "justificativa": "j"} for c, s in sizes.items()}
+        values = {c: POINTS[s] for c, s in sizes.items()}
+        criteria = {c: "critério" for c in CATEGORIES}
+        story = "Como cliente, quero uma história grande para testar."
+        suggestion = build_analysis(story, sizes, values, sum(values.values()), criteria, "ia", engine)["split_suggestion"]
+        self.assertTrue(suggestion["recommended"])
+        self.assertIn("2 dimensões no tamanho máximo", suggestion["reasons"][0])
+        self.assertEqual(len(suggestion["how"]), 2)
+
+
+def objective_of(story):
+    return build_objective(analyze_locally(story))
+
+
+class ObjectiveTest(unittest.TestCase):
+    def test_user_story_format(self):
+        objective = objective_of(STORIES["credito_completo"])
+        self.assertEqual(objective["text"], "Entregar uma nova tela de aprovação de crédito.")
+        self.assertEqual(objective["persona"], "Gerente")
+        self.assertIn("integração com SAP e Serasa", objective["scope"])
+        self.assertIn("Como…, quero…", objective["source"])
+
+    def test_benefit_only_when_para_is_followed_by_verb(self):
+        objective = objective_of("Como vendedor, quero exportar o relatório de vendas em Excel para agilizar o fechamento do mês.")
+        self.assertEqual(objective["text"], "Exportar o relatório de vendas em Excel.")
+        self.assertEqual(objective["benefit"], "Para agilizar o fechamento do mês")
+        objective = objective_of(STORIES["sem_evidencia"])
+        self.assertIsNone(objective["benefit"])
+        self.assertEqual(objective["text"], "Alterar o texto do rodapé do site para o novo endereço da empresa.")
+
+    def test_without_user_story_format_uses_first_sentence(self):
+        objective = objective_of(STORIES["acentuado"])
+        self.assertEqual(objective["text"], "Ao salvar o cadastro, a aplicação valida o CPF.")
+        self.assertIsNone(objective["persona"])
+        self.assertIn("primeira frase", objective["source"])
+
+    def test_scope_mentions_device_and_dedupes_terms(self):
+        self.assertEqual(objective_of(STORIES["impressora"])["scope"], ["dispositivo físico (impressora, código de barras)"])
+        rules = objective_of(STORIES["acentuado"])["scope"][0]
+        self.assertEqual(rules.lower().count("valida,"), 1)
+        self.assertNotIn("válida", rules)
+
+    def test_long_text_is_shortened(self):
+        objective = objective_of("Como cliente, quero " + "consultar o pedido " * 40)
+        self.assertLessEqual(len(objective["text"]), 225)
+        self.assertTrue(objective["text"].endswith("…."))
+
+    def test_objective_is_part_of_api_result(self):
+        import app as app_module
+        body = app_module.app.test_client().post("/api/classificar", json={"story": STORIES["checkout_pix"]}).get_json()
+        self.assertEqual(body["analysis"]["objective"]["persona"], "Cliente")
+        self.assertTrue(body["analysis"]["objective"]["text"].startswith("Entregar um checkout"))
+
+
+class ObjectiveSectionTest(unittest.TestCase):
+    STORY = (
+        "Checkout com PIX\n"
+        "Informações principais\n"
+        "Permitir que o cliente pague via PIX no checkout.\n"
+        "Reduzir o abandono de carrinho.\n\n"
+        "1. Contexto\n"
+        "Hoje o checkout só aceita boleto e cartão. Se o pagamento falhar, exibir mensagem de erro."
+    )
+
+    def test_uses_only_text_between_headings(self):
+        objective = objective_of(self.STORY)
+        self.assertEqual(objective["text"], "Permitir que o cliente pague via PIX no checkout.\nReduzir o abandono de carrinho.")
+        self.assertEqual(objective["kind"], "secao")
+        self.assertEqual(objective["scope"], [])
+        self.assertIsNone(objective["persona"])
+
+    def test_heading_variations(self):
+        from explanation import objective_section
+        self.assertEqual(objective_section("## INFORMAÇÕES PRINCIPAIS:\n  Objetivo X  \n### 1 - Contexto\nfoo"), "Objetivo X")
+        self.assertEqual(objective_section("**Informações principais:** Na mesma linha\n1) Contexto\nfoo"), "Na mesma linha")
+
+    def test_falls_back_without_both_headings(self):
+        from explanation import objective_section
+        self.assertIsNone(objective_section("Informações principais\nsem o título de contexto"))
+        self.assertIsNone(objective_section("Sem seções. 1. Contexto"))
+        self.assertIsNone(objective_section("Informações principais\n\n1. Contexto"))
+        self.assertEqual(objective_of(STORIES["credito_completo"])["kind"], "interpretado")

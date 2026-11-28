@@ -35,7 +35,7 @@ class LocalEngineTest(ApiTestCase):
         body = response.get_json()
         self.assertEqual(body["source"], "local")
         analysis = body["analysis"]
-        self.assertEqual(set(analysis), {"mode", "images", "summary", "dimensions", "visual", "human_review", "distribution"})
+        self.assertEqual(set(analysis), {"mode", "images", "summary", "dimensions", "visual", "human_review", "distribution", "split_suggestion", "objective"})
         self.assertEqual(analysis["mode"], "textual")
         self.assertEqual(analysis["images"], {"attached": 0, "analyzed": 0, "ignored": 0})
         self.assertIsNone(analysis["visual"])
@@ -106,8 +106,10 @@ class AiEngineTest(ApiTestCase):
 class ValidationTest(ApiTestCase):
     def test_a6_story_limits(self):
         self.assertEqual(self.classify("curta demais").status_code, 400)
-        self.assertEqual(self.classify(" ".join(["palavra"] * 10001)).status_code, 400)
-        self.assertEqual(self.classify(" ".join(["palavra"] * 10000)).status_code, 200)
+        story = ("palavra " * 9000)[:70000]
+        self.assertEqual(len(story), 70000)
+        self.assertEqual(self.classify(story).status_code, 200)
+        self.assertEqual(self.classify(story + "x").status_code, 400)
 
     def test_a7_calculate_unchanged(self):
         response = self.client.post(

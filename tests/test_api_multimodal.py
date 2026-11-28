@@ -172,7 +172,7 @@ class MultimodalApiTest(unittest.TestCase):
         self.assertIn("Telas e protótipos", html)
         self.assertRegex(html, r'<input id="image-input"[^>]*type="file"[^>]*multiple[^>]*accept="image/png,image/jpeg,image/webp')
         self.assertIn('id="attachments-counter"', html)
-        self.assertIn("dados pessoais ou financeiros reais", html)
+        self.assertIn("Por exigência da LGPD e das regras de compliance", html)
         self.assertIn('name="analysis-mode" value="local" checked', html)
         self.assertIn('id="review-panel"', html)
         self.assertIn('<dialog id="image-dialog"', html)

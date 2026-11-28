@@ -9,6 +9,13 @@ const summaryText = document.querySelector('#summary-text');
 const distributionBar = document.querySelector('#distribution-bar');
 const distributionLegend = document.querySelector('#distribution-legend');
 const factorLegend = document.querySelector('#factor-legend');
+const storyObjective = document.querySelector('#story-objective');
+const storyObjectiveText = document.querySelector('#story-objective-text');
+const storyObjectiveDetails = document.querySelector('#story-objective-details');
+const storyObjectiveSource = document.querySelector('#story-objective-source');
+const splitDialog = document.querySelector('#split-dialog');
+const splitReasons = document.querySelector('#split-dialog-reasons');
+const splitHow = document.querySelector('#split-dialog-how');
 const analysisDetails = document.querySelector('#analysis-details');
 const technicalDetails = document.querySelector('#technical-details');
 const buttonLabel = classifyButton.querySelector('.button-label');
@@ -17,7 +24,6 @@ const retryButton = document.querySelector('#retry-button');
 const textOnlyButton = document.querySelector('#text-only-button');
 const analysisSection = document.querySelector('.analysis');
 const analysisMeta = document.querySelector('#analysis-meta');
-const analysisModeText = document.querySelector('#analysis-mode-text');
 const visualSummary = document.querySelector('#visual-summary');
 const visualContribution = document.querySelector('#visual-contribution');
 const visualElements = document.querySelector('#visual-elements');
@@ -31,43 +37,108 @@ const reviewConfirm = document.querySelector('#review-confirm');
 const reviewBack = document.querySelector('#review-back');
 const reviewConfirmLabel = reviewConfirm.querySelector('.button-label');
 const privacyNote = document.querySelector('#privacy-note');
-const aiModeNote = document.querySelector('#ai-mode-note');
+const modeSelector = document.querySelector('#mode-selector');
 const visualLimitations = document.querySelector('#visual-limitations');
 const visualLimitationsList = document.querySelector('#visual-limitations-list');
 const modeInputs = document.querySelectorAll('input[name="analysis-mode"]');
 const review = window.BcpReview;
 let aiAvailable = false;
 const PRIVACY = {
-  local: 'No modo local, as imagens são analisadas neste servidor e não são enviadas a terceiros. Mesmo assim, evite telas com dados pessoais ou financeiros reais.',
-  inteligente: 'No modo inteligente, o texto e as imagens são enviados ao Google Gemini. Não anexe telas com dados pessoais ou financeiros reais.',
+  local: 'Por exigência da LGPD e das regras de compliance, não use dados pessoais (nome, CPF, e-mail, telefone, endereço) nem dados financeiros reais (cartão, conta, saldo) nas telas ou na descrição da história. Use dados fictícios ou mascarados. No modo local, tudo é processado apenas neste servidor e nada é enviado a terceiros.',
+  inteligente: 'Por exigência da LGPD e das regras de compliance, não use dados pessoais (nome, CPF, e-mail, telefone, endereço) nem dados financeiros reais (cartão, conta, saldo) nas telas ou na descrição da história. Use dados fictícios ou mascarados. No modo inteligente, o texto e as imagens são enviados ao Google Gemini, um serviço externo.',
 };
 
 const CATEGORIES = ['business_rules', 'interface_elements', 'boundaries'];
 const FACTOR_LABELS = { fato: 'Fato', indicio: 'Indício', inferencia: 'Inferência' };
 const DIMENSION_LABELS = { business_rules: 'Regras de negócio', interface_elements: 'Elementos de interface', boundaries: 'Integrações e fronteiras' };
-const MAX_STORY_WORDS = 10000;
+const MAX_STORY_CHARS = 70000;
 let stories = [];
 let screenSnapshot = [];
 const attachments = window.BcpAttachments;
 
+storyDescription.maxLength = MAX_STORY_CHARS;
 storyDescription.addEventListener('input', () => {
-  const words = storyDescription.value.match(/\S+/g) || [];
-  if (words.length <= MAX_STORY_WORDS) return;
-  const wordPattern = /\S+/g;
-  for (let i = 0; i < MAX_STORY_WORDS; i += 1) wordPattern.exec(storyDescription.value);
-  storyDescription.value = storyDescription.value.slice(0, wordPattern.lastIndex);
-  aiStatus.textContent = 'Limite de 10.000 palavras atingido.';
+  markObjectiveStale();
+  if (storyDescription.value.length > MAX_STORY_CHARS) {
+    storyDescription.value = storyDescription.value.slice(0, MAX_STORY_CHARS);
+  }
+  if (storyDescription.value.length >= MAX_STORY_CHARS) {
+    aiStatus.textContent = 'Limite de 70.000 caracteres atingido.';
+  }
 });
+
+const storyFileInput = document.querySelector('#story-file-input');
+const storyFileButton = document.querySelector('#story-file-button');
+const storyFileStatus = document.querySelector('#story-file-status');
+const STORY_FILE_EXTENSIONS = ['docx', 'txt', 'pdf'];
+const MAX_STORY_FILE_BYTES = 10 * 1024 * 1024;
+
+storyFileButton.addEventListener('click', () => storyFileInput.click());
+storyFileInput.addEventListener('change', () => {
+  const [file] = storyFileInput.files;
+  storyFileInput.value = '';
+  if (file) importStoryFile(file);
+});
+storyDescription.addEventListener('dragover', (event) => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  storyDescription.classList.add('is-dragging');
+});
+storyDescription.addEventListener('dragleave', () => storyDescription.classList.remove('is-dragging'));
+storyDescription.addEventListener('drop', (event) => {
+  if (!event.dataTransfer.files.length) return;
+  event.preventDefault();
+  storyDescription.classList.remove('is-dragging');
+  importStoryFile(event.dataTransfer.files[0]);
+});
+
+async function importStoryFile(file) {
+  const extension = (file.name.split('.').pop() || '').toLowerCase();
+  if (!STORY_FILE_EXTENSIONS.includes(extension)) {
+    storyFileStatus.textContent = extension === 'doc'
+      ? 'Arquivos .doc antigos não são aceitos. Salve como .docx e envie de novo.'
+      : 'Formato não aceito. Envie um arquivo DOCX, TXT ou PDF.';
+    return;
+  }
+  if (file.size > MAX_STORY_FILE_BYTES) {
+    storyFileStatus.textContent = 'O arquivo passa de 10 MB.';
+    return;
+  }
+  if (storyDescription.value.trim() && !window.confirm('O campo já tem uma descrição. Substituir pelo texto do arquivo?')) return;
+
+  // O servidor só lê o texto; o nome real do arquivo não é enviado.
+  const form = new FormData();
+  form.append('file', file, `historia.${extension}`);
+  storyFileButton.disabled = true;
+  storyFileStatus.textContent = 'Lendo o arquivo…';
+  try {
+    const response = await fetch('/api/historia/arquivo', { method: 'POST', body: form });
+    const result = await readJson(response);
+    if (!response.ok) {
+      storyFileStatus.textContent = result.error || 'Não foi possível ler o arquivo.';
+      return;
+    }
+    storyDescription.value = result.text;
+    markObjectiveStale();
+    storyFileStatus.textContent = result.truncated
+      ? `Texto de “${file.name}” importado, mas cortado em 70.000 caracteres (o arquivo tem ${result.chars.toLocaleString('pt-BR')}). Revise o final da descrição.`
+      : `Texto de “${file.name}” importado (${result.text.length.toLocaleString('pt-BR')} caracteres). Revise antes de calcular.`;
+    storyDescription.focus();
+    storyDescription.setSelectionRange(0, 0);
+    storyDescription.scrollTop = 0;
+  } catch (error) {
+    storyFileStatus.textContent = error.message || 'Não foi possível ler o arquivo.';
+  } finally {
+    storyFileButton.disabled = false;
+  }
+}
 
 fetch('/api/options')
   .then((response) => response.json())
   .then((options) => {
-    const intelligent = document.querySelector('input[name="analysis-mode"][value="inteligente"]');
     aiAvailable = Boolean(options.ai_available);
-    if (!options.ai_available) {
-      intelligent.disabled = true;
-      aiModeNote.textContent = 'Indisponível: nenhuma chave de IA configurada neste servidor.';
-    }
+    // Sem chave de IA no servidor só existe o modo local, então a escolha de modo nem aparece.
+    modeSelector.hidden = !aiAvailable;
     const initial = options.ai_available ? options.default_mode : 'local';
     document.querySelector(`input[name="analysis-mode"][value="${initial}"]`).checked = true;
     updatePrivacy();
@@ -83,6 +154,12 @@ document.addEventListener('attachments-changed', () => {
 });
 
 classifyButton.addEventListener('click', () => start({ textOnly: false }));
+// Mesmo efeito do F5: recarrega a página e descarta tudo o que está só na memória do navegador.
+// Os campos são esvaziados antes porque alguns navegadores restauram o texto digitado ao recarregar.
+document.querySelector('#clear-button').addEventListener('click', () => {
+  storyDescription.value = '';
+  window.location.reload();
+});
 retryButton.addEventListener('click', () => start({ textOnly: false }));
 textOnlyButton.addEventListener('click', () => start({ textOnly: true }));
 useLocalButton.addEventListener('click', () => {
@@ -180,6 +257,7 @@ async function confirmReview() {
     renderHistory();
     reviewConfirmLabel.textContent = 'Recalcular com esta revisão';
     aiStatus.textContent = statusMessage(result);
+    showSplitSuggestion(result.analysis.split_suggestion);
   } catch (error) {
     aiStatus.textContent = error.message || 'Não foi possível calcular agora.';
   } finally {
@@ -216,6 +294,7 @@ async function calculate({ textOnly }) {
     stories.push({ name: storyTitle(story), total: result.total, values: result.values, distribution });
     renderHistory();
     aiStatus.textContent = statusMessage(result);
+    showSplitSuggestion(result.analysis.split_suggestion);
   } catch (error) {
     aiStatus.textContent = error.message || 'Não foi possível calcular agora.';
     if (withImages) failureActions.hidden = false;
@@ -298,6 +377,7 @@ function setBusy(busy, message) {
 }
 
 function renderAnalysis(analysis) {
+  renderObjective(analysis.objective);
   renderSummary(analysis);
   renderMeta(analysis);
   CATEGORIES.forEach((key) => renderDimension(key, analysis.dimensions[key]));
@@ -308,19 +388,49 @@ function renderAnalysis(analysis) {
   analysisDetails.open = false;
 }
 
-function renderMeta(analysis) {
-  const { images } = analysis;
-  analysisMeta.hidden = false;
-  if (analysis.mode === 'local_visual') {
-    analysisModeText.textContent = `Local — texto e ${images.analyzed} de ${images.attached} ${images.attached === 1 ? 'tela revisada' : 'telas revisadas'} por você`;
-  } else if (analysis.mode === 'multimodal') {
-    analysisModeText.textContent = `Inteligente (IA) — texto e ${images.analyzed} de ${images.attached} ${images.attached === 1 ? 'imagem analisada' : 'imagens analisadas'}`;
-  } else if (images.ignored) {
-    analysisModeText.textContent = 'Somente textual (imagens não analisadas)';
-  } else {
-    analysisModeText.textContent = 'Somente textual';
-  }
+function markObjectiveStale() {
+  if (storyObjective.hidden || storyObjective.classList.contains('is-stale')) return;
+  storyObjective.classList.add('is-stale');
+  storyObjectiveSource.textContent = 'A descrição mudou depois do cálculo. Clique em Calcular BCP para atualizar o objetivo.';
+}
 
+function renderObjective(objective) {
+  storyObjective.hidden = !objective;
+  storyObjective.classList.remove('is-stale');
+  if (!objective) return;
+  storyObjectiveText.textContent = objective.text;
+  storyObjective.classList.toggle('is-section', objective.kind === 'secao');
+  const rows = [
+    ['Para quem', objective.persona],
+    ['Benefício', objective.benefit],
+    ['Escopo identificado', objective.scope.length ? objective.scope.join('; ') : null],
+  ].filter(([, value]) => value);
+  storyObjectiveDetails.innerHTML = rows.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('');
+  storyObjectiveDetails.hidden = rows.length === 0;
+  storyObjectiveSource.textContent = objective.kind === 'secao'
+    ? objective.source
+    : `${objective.source} Revise se a interpretação não refletir a história.`;
+}
+
+function showSplitSuggestion(suggestion) {
+  if (!suggestion || !suggestion.recommended) return;
+  splitReasons.innerHTML = suggestion.reasons.map((item) => `<li>${escapeHtml(item)}</li>`).join('');
+  splitHow.innerHTML = suggestion.how.map((item) => `<li>${escapeHtml(item)}</li>`).join('');
+  splitHow.hidden = suggestion.how.length === 0;
+  splitHow.previousElementSibling.hidden = suggestion.how.length === 0;
+  splitDialog.showModal();
+  document.querySelector('#split-dialog-close').focus();
+}
+
+document.querySelector('#split-dialog-close').addEventListener('click', () => splitDialog.close());
+// Fecha só ao clicar no fundo escurecido: o diálogo tem margem interna, então event.target sozinho não basta.
+splitDialog.addEventListener('click', (event) => {
+  const box = splitDialog.getBoundingClientRect();
+  const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+  if (event.target === splitDialog && outside) splitDialog.close();
+});
+
+function renderMeta(analysis) {
   const visual = analysis.visual;
   visualSummary.hidden = !visual;
   if (visual) {
@@ -337,6 +447,7 @@ function renderMeta(analysis) {
   const limitations = (visual && visual.limitations) || [];
   visualLimitations.hidden = limitations.length === 0;
   visualLimitationsList.innerHTML = limitations.map((item) => `<li>${escapeHtml(item)}</li>`).join('');
+  analysisMeta.hidden = visualSummary.hidden && humanReview.hidden && visualLimitations.hidden;
 }
 
 function renderVisualEvidence(analysis) {
@@ -491,8 +602,6 @@ function specialtyLine(state) {
   const undetermined = data.undetermined.tenths ? ` · A definir ${number(data.undetermined.points)}` : '';
   return `<small class="history-specialty">Back-end ${number(backend.points)} · Front-end ${number(frontend.points)}${undetermined} BCP${state.validated ? ' · <b>validado</b>' : ''}</small>`;
 }
-
-document.addEventListener('distribution-validated', renderHistory);
 
 // Título da história = primeira linha preenchida da descrição, inteira (sem cortes nem reticências).
 function storyTitle(story) {

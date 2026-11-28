@@ -306,7 +306,9 @@ class ApiShapeTest(unittest.TestCase):
         html = app_module.app.test_client().get("/").get_data(as_text=True)
         self.assertIn("Distribuição da complexidade por especialidade", html)
         self.assertIn("Memória de cálculo", html)
-        self.assertIn("Validar distribuição", html)
+        # A validação manual e a exportação JSON saíram da tela (a API /api/distribuicao/validar continua).
+        self.assertNotIn("Validar distribuição", html)
+        self.assertNotIn("Exportar memória de cálculo", html)
         self.assertIn("distribution.js", html)
 
 

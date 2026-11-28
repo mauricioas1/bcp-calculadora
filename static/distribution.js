@@ -14,16 +14,6 @@
   const review = $('#specialty-review');
   const reviewList = $('#specialty-review-list');
   const disclaimer = $('#specialty-disclaimer');
-  const validateButton = $('#specialty-validate');
-  const form = $('#specialty-form');
-  const sliders = $('#specialty-sliders');
-  const justificationInput = $('#specialty-justification-input');
-  const responsibleInput = $('#specialty-responsible');
-  const formError = $('#specialty-form-error');
-  const cancelButton = $('#specialty-cancel');
-  const audit = $('#specialty-audit');
-  const auditList = $('#specialty-audit-list');
-  const exportButton = $('#specialty-export');
   const memory = $('#specialty-memory');
   const memoryBody = $('#specialty-memory-body');
 
@@ -33,18 +23,8 @@
   const escapeHtml = (value) => String(value).replace(/[&<>'"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
   const current = () => state.validated || state.calculated;
 
-  validateButton.addEventListener('click', openForm);
-  cancelButton.addEventListener('click', closeForm);
-  form.addEventListener('submit', submitAdjustment);
-  exportButton.addEventListener('click', exportJson);
-  sliders.addEventListener('input', (event) => {
-    if (!event.target.matches('input[type="range"]')) return;
-    updateSliderPreview(event.target.closest('.slider-row'));
-  });
-
   function render(distribution, context) {
     state = { calculated: distribution, validated: null, trail: [], title: context.title, sizes: context.sizes };
-    closeForm();
     section.hidden = false;
     memory.open = false;
     draw();
@@ -62,7 +42,6 @@
     status.innerHTML = validated
       ? `<span class="badge-validated">Validado pela Engenharia</span> em ${escapeHtml(new Date(last.timestamp).toLocaleString('pt-BR'))}${last.responsible ? ` por ${escapeHtml(last.responsible)}` : ''}`
       : 'Calculado automaticamente a partir das evidências da história';
-    validateButton.textContent = validated ? 'Ajustar novamente' : 'Validar distribuição';
 
     const card = (title, points, percent, calcPoints, calcPercent, cls) => `
       <div class="specialty-card ${cls}">
@@ -113,17 +92,7 @@
     reviewList.innerHTML = calc.human_review.map((item) => `<li>${escapeHtml(item)}</li>`).join('');
     disclaimer.textContent = calc.disclaimer;
 
-    audit.hidden = state.trail.length === 0;
-    auditList.innerHTML = state.trail.map((record) => `<li>
-      <b>${escapeHtml(new Date(record.timestamp).toLocaleString('pt-BR'))}</b>${record.responsible ? ` — ${escapeHtml(record.responsible)}` : ''}
-      <span>${record.changes.map((c) => `${escapeHtml(labelOf(c.dimension))}: ${fmt(c.before.backend_tenths / 10)} → ${fmt(c.after.backend_tenths / 10)} BCP Back-end (${c.percent_backend}%)`).join('; ')}</span>
-      <q>${escapeHtml(record.justification)}</q></li>`).join('');
-
     drawMemory();
-  }
-
-  function labelOf(dimension) {
-    return state.calculated.dimensions.find((d) => d.dimension === dimension).label;
   }
 
   function drawMemory() {
@@ -147,103 +116,6 @@
       </tbody></table>
       <h4>Limitações</h4>
       <ul>${m.limitations.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`;
-  }
-
-  function openForm() {
-    const data = current();
-    sliders.innerHTML = data.dimensions.map((d) => {
-      const percent = d.undetermined_tenths === d.points * 10 ? 50 : Math.round((d.backend_tenths / (d.points * 10)) * 20) * 5;
-      return `<div class="slider-row" data-dimension="${d.dimension}" data-points="${d.points}" data-initial="${percent}" data-undetermined="${d.undetermined_tenths > 0}">
-        <label for="slider-${d.dimension}">${escapeHtml(d.label)} <small class="muted">${d.points} BCP${d.undetermined_tenths ? ' · a definir' : ''}</small></label>
-        <input id="slider-${d.dimension}" type="range" min="0" max="100" step="5" value="${percent}">
-        <output aria-live="polite"></output>
-      </div>`;
-    }).join('');
-    sliders.querySelectorAll('.slider-row').forEach(updateSliderPreview);
-    formError.textContent = '';
-    justificationInput.value = '';
-    form.hidden = false;
-    validateButton.hidden = true;
-    sliders.querySelector('input').focus();
-  }
-
-  function closeForm() {
-    form.hidden = true;
-    validateButton.hidden = false;
-  }
-
-  function updateSliderPreview(row) {
-    const percent = Number(row.querySelector('input').value);
-    const p10 = Number(row.dataset.points) * 10;
-    const backend = Math.floor(p10 * percent / 100 + 0.5 + 1e-9);
-    row.querySelector('output').textContent = `Back-end ${percent}% (${fmt(backend / 10)} BCP) · Front-end ${100 - percent}% (${fmt((p10 - backend) / 10)} BCP)`;
-  }
-
-  async function submitAdjustment(event) {
-    event.preventDefault();
-    const adjustments = {};
-    sliders.querySelectorAll('.slider-row').forEach((row) => {
-      const value = Number(row.querySelector('input').value);
-      if (value !== Number(row.dataset.initial) || row.dataset.undetermined === 'true') adjustments[row.dataset.dimension] = value;
-    });
-    if (!Object.keys(adjustments).length) {
-      formError.textContent = 'Altere a participação de ao menos uma dimensão.';
-      return;
-    }
-    if (justificationInput.value.trim().length < 15) {
-      formError.textContent = 'Justifique o ajuste com pelo menos 15 caracteres.';
-      justificationInput.focus();
-      return;
-    }
-    const data = current();
-    try {
-      const response = await fetch('/api/distribuicao/validar', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          dimensions: data.dimensions.map((d) => ({
-            dimension: d.dimension, points: d.points, backend_tenths: d.backend_tenths,
-            frontend_tenths: d.frontend_tenths, undetermined_tenths: d.undetermined_tenths,
-          })),
-          adjustments,
-          justification: justificationInput.value,
-          responsible: responsibleInput.value,
-          sizes: state.sizes,
-        }),
-      });
-      const result = await response.json();
-      if (!response.ok) {
-        formError.textContent = result.error || 'Não foi possível validar.';
-        return;
-      }
-      state.validated = { ...result.validated, highlights: state.calculated.highlights };
-      state.trail.push(result.record);
-      closeForm();
-      draw();
-      document.dispatchEvent(new CustomEvent('distribution-validated'));
-      status.focus?.();
-    } catch (error) {
-      formError.textContent = 'Não foi possível validar agora.';
-    }
-  }
-
-  function exportJson() {
-    if (!state) return;
-    const payload = {
-      exported_at: new Date().toISOString(),
-      story_title: state.title,
-      sizes: state.sizes,
-      catalog_version: state.calculated.catalog_version,
-      calculated: state.calculated,
-      validated: state.validated,
-      adjustments: state.trail,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = 'memoria-de-calculo-bcp.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
   window.BcpDistribution = { render, state: () => state, dimensions: DIMENSIONS };

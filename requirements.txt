@@ -1,6 +1,9 @@
 Flask==3.1.0
 waitress==3.0.2
 
+# Leitura de histórias enviadas em PDF (DOCX e TXT usam só a biblioteca padrão).
+pypdf==7.2.0
+
 # Análise visual local (OCR e detecção de componentes, sem rede).
 # O RapidOCR traz os modelos PP-OCR em ONNX dentro do pacote e já depende do OpenCV headless.
 Pillow==13.0.0

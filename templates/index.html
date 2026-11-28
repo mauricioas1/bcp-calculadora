@@ -10,16 +10,16 @@
 <body>
   <main class="shell">
     <header class="topbar">
-      <div>
-        <img class="brand-logo" src="{{ url_for('static', filename='img/roadcard-logo.svg') }}" alt="Roadcard" width="73" height="59">
-        <p class="eyebrow">Pontos de Complexidade de Negócios</p>
+      <img class="brand-logo" src="{{ url_for('static', filename='img/roadcard-logo.svg') }}" alt="Roadcard" width="73" height="59">
+      <p class="eyebrow">Pontos de Complexidade de Negócios</p>
+      <div class="title-row">
         <h1>Calculadora BCP</h1>
-        <p class="intro intro-lead">Transforme a complexidade de negócio em uma medida objetiva.</p>
-        <p class="intro">O BCP (Business Complexity Points) é uma unidade de medida de software fundamentada em critérios padronizados e cálculos matemáticos, reduzindo a subjetividade e promovendo estimativas consistentes, mensuráveis e rastreáveis.</p>
+        <div class="scale" aria-label="Escala de pontos Fibonacci">
+          <span>XS <b>1</b></span><span>S <b>2</b></span><span>M <b>3</b></span><span>L <b>5</b></span><span>XL <b>8</b></span>
+        </div>
       </div>
-      <div class="scale" aria-label="Escala de pontos Fibonacci">
-        <span>XS <b>1</b></span><span>S <b>2</b></span><span>M <b>3</b></span><span>L <b>5</b></span><span>XL <b>8</b></span>
-      </div>
+      <p class="intro intro-lead">Transforme a complexidade de negócio em uma medida objetiva.</p>
+      <p class="intro">O BCP (Business Complexity Points) é uma unidade de medida de software fundamentada em critérios padronizados e cálculos matemáticos, reduzindo a subjetividade e promovendo estimativas consistentes, mensuráveis e rastreáveis.</p>
     </header>
 
     <section class="ai-card">
@@ -28,8 +28,14 @@
           <h2>Descreva a história</h2>
         </div>
       </div>
-      <p class="ai-help">Cole o escopo da funcionalidade. O cálculo identifica regras, interface e integrações, explica o tamanho de cada dimensão e calcula o total.</p>
-      <textarea id="story-description" rows="5" aria-label="Descrição da história" placeholder="Ex.: Como cliente, quero um checkout onde escolho o frete, aplico cupom com validação de validade e pago via PIX integrado ao banco..."></textarea>
+      <p class="ai-help">Escreva ou cole o escopo da funcionalidade, ou importe a história de um arquivo. O cálculo identifica regras, interface e integrações, explica o tamanho de cada dimensão e calcula o total.</p>
+      <textarea id="story-description" rows="5" maxlength="70000" aria-label="Descrição da história" placeholder="Ex.: Como cliente, quero um checkout onde escolho o frete, aplico cupom com validação de validade e pago via PIX integrado ao banco..."></textarea>
+      <div class="story-file">
+        <input id="story-file-input" class="visually-hidden" type="file" accept=".docx,.txt,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,application/pdf" aria-describedby="story-file-help">
+        <button id="story-file-button" class="secondary-button" type="button">Importar história de arquivo</button>
+        <p id="story-file-help" class="story-file-help">DOCX, TXT ou PDF, até 10 MB. Você também pode arrastar o arquivo para o campo. O texto entra no campo para você revisar e editar.</p>
+        <p id="story-file-status" class="story-file-status" role="status" aria-live="polite"></p>
+      </div>
 
       <div class="attachments" id="attachments">
         <div class="attachments-head">
@@ -47,13 +53,19 @@
         <div id="attachments-errors" class="attachments-errors" role="alert"></div>
         <ol id="attachments-list" class="attachments-list" aria-label="Imagens anexadas"></ol>
         <div class="attachments-footer">
-          <p id="privacy-note" class="privacy-note">No modo local, as imagens são analisadas neste servidor e não são enviadas a terceiros. Mesmo assim, evite telas com dados pessoais ou financeiros reais.</p>
           <button id="remove-all" class="link-button" type="button" hidden>Remover todas</button>
         </div>
+        <p id="privacy-note" class="privacy-note" role="note">Por exigência da LGPD e das regras de compliance, não use dados pessoais (nome, CPF, e-mail, telefone, endereço) nem dados financeiros reais (cartão, conta, saldo) nas telas ou na descrição da história. Use dados fictícios ou mascarados. No modo local, tudo é processado apenas neste servidor e nada é enviado a terceiros.</p>
+        <section id="story-objective" class="story-objective" aria-labelledby="story-objective-title" aria-live="polite" hidden>
+          <p id="story-objective-title" class="story-objective-title">Objetivo da história</p>
+          <p id="story-objective-text" class="story-objective-text"></p>
+          <dl id="story-objective-details" class="story-objective-details"></dl>
+          <p id="story-objective-source" class="story-objective-source"></p>
+        </section>
         <input id="replace-input" class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" tabindex="-1" aria-hidden="true">
       </div>
 
-      <fieldset class="mode-selector">
+      <fieldset id="mode-selector" class="mode-selector" hidden>
         <legend>Modo de análise</legend>
         <label class="mode-option">
           <input type="radio" name="analysis-mode" value="local" checked>
@@ -61,7 +73,7 @@
         </label>
         <label class="mode-option">
           <input type="radio" name="analysis-mode" value="inteligente">
-          <span><strong>Inteligente (IA)</strong> <small id="ai-mode-note">Usa o Google Gemini. Texto e imagens são enviados ao provedor.</small></span>
+          <span><strong>Inteligente (IA)</strong> <small>Usa o Google Gemini. Texto e imagens são enviados ao provedor.</small></span>
         </label>
       </fieldset>
 
@@ -86,6 +98,7 @@
         <button id="classify-button" class="primary-button" type="button">
           <span class="spinner" aria-hidden="true"></span><span class="button-label">Calcular BCP</span> <span class="button-arrow" aria-hidden="true">&#8594;</span>
         </button>
+        <button id="clear-button" class="secondary-button clear-button" type="button" title="Recarrega a página e apaga a história, as imagens, o resultado e o histórico (equivale a apertar F5)">Limpar cálculo</button>
         <small id="ai-status" role="status"></small>
       </div>
       <div id="failure-actions" class="failure-actions" hidden>
@@ -101,6 +114,18 @@
         <button id="image-dialog-close" class="icon-button" type="button" aria-label="Fechar">&times;</button>
       </div>
       <img id="image-dialog-img" alt="">
+    </dialog>
+
+    <dialog id="split-dialog" class="split-dialog" aria-labelledby="split-dialog-title" aria-describedby="split-dialog-text">
+      <h3 id="split-dialog-title">Esta história deve ser quebrada</h3>
+      <p id="split-dialog-text">O cálculo passou muito do tamanho máximo (XL). Uma história desse tamanho dificilmente cabe numa entrega; divida-a antes de estimar.</p>
+      <p class="split-dialog-label">Por quê</p>
+      <ul id="split-dialog-reasons"></ul>
+      <p class="split-dialog-label">Como quebrar</p>
+      <ul id="split-dialog-how"></ul>
+      <div class="split-dialog-actions">
+        <button id="split-dialog-close" class="primary-button" type="button">Entendi</button>
+      </div>
     </dialog>
 
     <section class="analysis" aria-labelledby="analysis-title">
@@ -126,10 +151,6 @@
       </div>
 
       <div id="analysis-meta" class="analysis-meta" hidden>
-        <div class="analysis-mode">
-          <p class="block-title">Tipo de análise</p>
-          <p id="analysis-mode-text"></p>
-        </div>
         <div id="visual-summary" class="visual-summary" hidden>
           <p class="block-title">Contribuição das imagens</p>
           <p id="visual-contribution"></p>
@@ -189,7 +210,6 @@
           <h2 id="specialty-title">Distribuição da complexidade por especialidade</h2>
           <p id="specialty-status" class="specialty-status">Calculado automaticamente</p>
         </div>
-        <button id="specialty-validate" class="outline-button" type="button">Validar distribuição</button>
       </div>
 
       <div id="specialty-cards" class="specialty-cards" aria-live="polite"></div>
@@ -214,29 +234,6 @@
         <ul id="specialty-review-list"></ul>
       </div>
       <p id="specialty-disclaimer" class="specialty-disclaimer"></p>
-
-      <form id="specialty-form" class="specialty-form" hidden novalidate>
-        <p class="block-title">Validar distribuição</p>
-        <p class="specialty-form-help">Ajuste a participação do Back-end em cada dimensão (o Front-end recebe o restante). O BCP total não muda.</p>
-        <div id="specialty-sliders" class="specialty-sliders"></div>
-        <label class="field">Justificativa do ajuste <span class="muted">(obrigatória, mínimo de 15 caracteres)</span>
-          <textarea id="specialty-justification-input" rows="3" maxlength="500" required></textarea>
-        </label>
-        <label class="field">Responsável <span class="muted">(opcional)</span>
-          <input id="specialty-responsible" type="text" maxlength="80">
-        </label>
-        <p id="specialty-form-error" class="form-error" role="alert"></p>
-        <div class="specialty-form-actions">
-          <button class="primary-button" type="submit"><span class="button-label">Aplicar validação</span></button>
-          <button id="specialty-cancel" class="outline-button" type="button">Cancelar</button>
-        </div>
-      </form>
-
-      <div id="specialty-audit" class="specialty-audit" hidden>
-        <p class="block-title">Histórico de ajustes</p>
-        <ol id="specialty-audit-list"></ol>
-      </div>
-      <button id="specialty-export" class="link-button specialty-export" type="button">Exportar memória de cálculo (JSON)</button>
 
       <details id="specialty-memory" class="analysis-details">
         <summary>Memória de cálculo</summary>

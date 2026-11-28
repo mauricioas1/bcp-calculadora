@@ -1,30 +1,33 @@
 # TASKS — Distribuição da Complexidade por Especialidade
 
-Status: ⏸ aguardando aprovação (D1–D7 da SPEC). Protótipo da fórmula validado fora do projeto.
+Status: ✅ implementado (D1–D7 aprovadas). Pendências humanas abaixo. Sem commit/push.
 
 ## Fase 0 — Base
 - [x] T0.1 Protótipo da fórmula sobre o extrator atual (exemplos da SPEC RF4).
-- [ ] T0.2 Rodar os 112 testes atuais (linha de base).
+- [x] T0.2 112 testes atuais verdes antes de começar.
 
 ## Fase 1 — Motor (`distribution/`)
-- [ ] T1.1 `catalog.py` (responsabilidades, pesos, fundamentos, especialidades, versão).
-- [ ] T1.2 `evidence.py` (texto, revisão visual, análise visual da IA; força e fontes; sem dupla contagem).
-- [ ] T1.3 `engine.py` (fórmula, décimos, camada ausente, inferência, maior resto, ajustes).
-- [ ] T1.4 `explain.py` (justificativa, responsabilidades, memória de cálculo, validação humana).
-- [ ] T1.5 Testes unitários do motor.
+- [x] T1.1 `catalog.py` (16 responsabilidades, pesos, fundamentos, especialidades por camada, versão).
+- [x] T1.2 `evidence.py` (texto, revisão visual, análise visual da IA; força e fontes; sem dupla contagem).
+- [x] T1.3 `engine.py` (fórmula em décimos, camada ausente, inferência, maior resto, ajustes).
+- [x] T1.4 Textos e memória de cálculo (em `distribution/__init__.py`, função `present`).
+- [x] T1.5 Testes do motor.
 
 ## Fase 2 — API
-- [ ] T2.1 `analysis.distribution` nos modos textual, local_visual e multimodal.
-- [ ] T2.2 `POST /api/distribuicao/validar` com sanitização.
-- [ ] T2.3 Testes de API.
+- [x] T2.1 `analysis.distribution` nos modos textual, local_visual e multimodal.
+- [x] T2.2 `POST /api/distribuicao/validar` com sanitização.
+- [x] T2.3 Testes de API.
 
 ## Fase 3 — Front-end
-- [ ] T3.1 Seção, cards, barra, tabela, responsabilidades, aviso.
-- [ ] T3.2 "Memória de cálculo".
-- [ ] T3.3 Validação: ajuste por dimensão, justificativa, calculado × validado, trilha, exportação JSON.
-- [ ] T3.4 CSS responsivo com a identidade Roadcard.
+- [x] T3.1 Seção, cards, barra, tabela, responsabilidades, aviso.
+- [x] T3.2 "Memória de cálculo".
+- [x] T3.3 Validação: ajuste por dimensão, justificativa, calculado × validado, trilha, exportação JSON; histórico mostra a divisão.
+- [x] T3.4 CSS responsivo com a identidade Roadcard.
 
 ## Fase 4 — Fechamento
-- [ ] T4.1 README e CLAUDE.md.
-- [ ] T4.2 Todos os testes; verificação headless 1280/375 px.
-- [ ] T4.3 Code review; matriz de critérios de aceite. **Sem commit/push.**
+- [x] T4.1 README e CLAUDE.md.
+- [x] T4.2 Testes; verificação headless (checkout PIX com validação, só back-end, sem evidência, 375 px).
+- [x] T4.3 Code review: corrigidos coluna "Base" após validação, `distribution/` ausente do Dockerfile (agora coberto por `tests/test_packaging.py`) e linha sem efeito no JS.
+- [ ] H1 **Pendente (Engenharia):** revisar os pesos do catálogo e versionar.
+- [ ] H2 **Pendente (pessoa):** teclado e leitor de tela no painel de validação.
+- [ ] H3 **Pendente (máquina com Docker):** `docker compose up --build`.

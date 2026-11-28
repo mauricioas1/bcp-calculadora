@@ -8,9 +8,10 @@ from flask import Flask, jsonify, render_template, request
 
 import distribution
 import multimodal
+import story_files
 import uploads
 import visual
-from explanation import build_analysis
+from explanation import build_analysis, build_objective
 from local_classifier import analyze_locally
 from visual import merge
 
@@ -29,7 +30,7 @@ SCORES = {
 }
 
 CATEGORIES = ("business_rules", "interface_elements", "boundaries")
-MAX_STORY_WORDS = 10000
+MAX_STORY_CHARS = 70000
 
 # Critérios da matriz BCP (PONTOS DE COMPLEXIDADE DE NEGÓCIOS.docx) usados no prompt da IA.
 # O documento traz 4 descrições por dimensão para 5 tamanhos; a coluna de cada descrição
@@ -118,6 +119,21 @@ def analyze_images():
     return jsonify(result)
 
 
+@app.post("/api/historia/arquivo")
+def extract_story_file():
+    """Lê uma história em DOCX, TXT ou PDF e devolve o texto para o campo. Nada é guardado nem registrado."""
+    storage = request.files.get("file")
+    if not storage or not storage.filename:
+        return jsonify({"error": "Escolha um arquivo DOCX, TXT ou PDF.", "code": "invalid_story_file"}), 400
+    data = storage.read(story_files.MAX_FILE_BYTES + 1)
+    try:
+        text = story_files.extract(storage.filename, data)
+    except story_files.StoryFileError as error:
+        return jsonify({"error": str(error), "code": "invalid_story_file"}), 400
+    truncated = len(text) > MAX_STORY_CHARS
+    return jsonify({"text": text[:MAX_STORY_CHARS], "truncated": truncated, "chars": len(text)})
+
+
 @app.errorhandler(413)
 def payload_too_large(_error):
     limit = uploads.limits()["max_request_mb"]
@@ -190,8 +206,8 @@ def classify():
 
     if len(story) < 20:
         return jsonify({"error": "Descreva a história com pelo menos 20 caracteres."}), 400
-    if len(story.split()) > MAX_STORY_WORDS:
-        return jsonify({"error": "A descrição deve ter no máximo 10.000 palavras."}), 400
+    if len(story) > MAX_STORY_CHARS:
+        return jsonify({"error": "A descrição deve ter no máximo 70.000 caracteres."}), 400
 
     api_key = os.getenv("GEMINI_API_KEY")
     if mode == "inteligente" and not api_key:
@@ -275,6 +291,7 @@ def _build_result(story, classification, source, engine_output, mode, images_inf
     # Distribuição por especialidade: sempre pelo extrator local determinístico (D7), sobre os pontos já calculados.
     local_engine = engine_output if source == "local" else analyze_locally(story)
     result["analysis"]["distribution"] = distribution.build(local_engine, result["values"], review=review, visual=visual)
+    result["analysis"]["objective"] = build_objective(local_engine)
     return result
 
 

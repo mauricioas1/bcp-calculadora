@@ -12,10 +12,11 @@ RUN apt-get update \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
     # Falha o build cedo se a análise visual local não conseguir carregar (modelos de OCR já vêm no pacote).
-    && python -c "import cv2, onnxruntime, rapidocr, PIL; print('analise visual local: ok')"
+    && python -c "import cv2, onnxruntime, rapidocr, PIL, pypdf; print('analise visual local: ok')"
 
-COPY app.py local_classifier.py explanation.py uploads.py multimodal.py ./
+COPY app.py local_classifier.py explanation.py uploads.py multimodal.py story_files.py ./
 COPY visual ./visual
+COPY distribution ./distribution
 COPY templates ./templates
 COPY static ./static
 

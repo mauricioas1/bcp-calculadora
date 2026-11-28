@@ -97,6 +97,34 @@ oferece **Tentar novamente** ou **Calcular só com o texto**.
   reais. No plano gratuito da API, o Google pode usar o conteúdo enviado para melhorar seus produtos; para dados
   corporativos, use um plano pago e revise os termos do provedor.
 
+## Descrição da história
+
+- Digite ou cole a história (20 a 70.000 caracteres) ou use **Importar história de arquivo** (DOCX, TXT ou PDF com
+  texto selecionável, até 10 MB; também dá para arrastar o arquivo para o campo). O texto é lido em memória no
+  servidor, entra no campo para revisão e não é guardado.
+- **Limpar cálculo** recarrega a página (como o F5) e apaga a história, as imagens, o resultado e o histórico.
+- Após o cálculo, o quadro **Objetivo da história** mostra o trecho entre os títulos "Informações principais" e
+  "1. Contexto"; sem esses títulos, mostra um resumo automático (persona, ação, benefício e escopo identificado).
+- Se a história passar muito do tamanho XL (duas ou mais dimensões em XL ou contagens bem acima do limite de XL), um
+  popup recomenda quebrá-la. O aviso não altera os pontos.
+- Por LGPD e compliance, não use dados pessoais nem financeiros reais no texto ou nas telas.
+
+## Distribuição da complexidade por especialidade
+
+Abaixo do resultado, a seção **Distribuição da complexidade por especialidade** reparte os mesmos pontos BCP entre
+Back-end e Front-end. Não altera a matriz BCP e não representa horas de esforço.
+
+- Cada evidência (texto, telas revisadas ou análise da IA) vira uma responsabilidade técnica de um catálogo versionado
+  (`distribution/catalog.py`), com peso Back-end/Front-end e fundamento documentados.
+- Força: fato = 1,0; indício = 0,5 (presença, não contagem). Por dimensão:
+  `participação Back-end = Σ(força × peso) ÷ Σ força`; `Back-end = arred(BCP × participação; 0,1)`;
+  `Front-end = BCP − Back-end`. A soma Back-end + Front-end + A definir é sempre igual ao total.
+- Sem nenhuma evidência de tela, tudo vai para Back-end; sem nenhuma evidência de servidor, tudo vai para Front-end
+  (com aviso). Dimensão sem evidência própria segue a proporção das demais; sem evidência alguma, fica "a definir".
+- A seção mostra a **Memória de cálculo** (recolhível). A validação manual e a exportação JSON não estão mais na tela;
+  o endpoint `POST /api/distribuicao/validar` continua disponível na API.
+- Os pesos do catálogo são uma calibração inicial: revise-os com a Engenharia e incremente a versão ao mudar.
+
 ## Regra de pontuação
 
 O cálculo soma três dimensões, usando a sequência Fibonacci definida no documento:

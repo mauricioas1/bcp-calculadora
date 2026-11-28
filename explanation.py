@@ -486,6 +486,47 @@ def build_local_human_review(review):
     return items
 
 
+# Sugestão de quebra: a escala para em XL, então acima destes valores a história deixa de caber
+# numa entrega. Não altera tamanhos nem pontos; só gera o aviso exibido em popup.
+SPLIT_MIN_XL_DIMENSIONS = 2
+SPLIT_LIMITS = {
+    # categoria: (chave do indicador, valor mínimo, texto, como quebrar)
+    "business_rules": ("decision", 12, "{value} sinais de decisão (XL a partir de 6)",
+                       "separe regras ou fluxos alternativos em histórias próprias"),
+    "interface_elements": ("element", 21, "{value} elementos de interface (XL acima de 10)",
+                           "divida por tela ou por bloco da tela"),
+    "boundaries": ("systems", 5, "{value} sistemas externos distintos (XL a partir de 3)",
+                   "faça uma história por integração"),
+}
+
+
+def _indicator(engine, key):
+    for item in engine.get("indicators", []):
+        if item["key"] == key and isinstance(item["value"], int):
+            return item["value"]
+    return 0
+
+
+def build_split_suggestion(sizes, source, engine_output):
+    """Indica se a história deveria ser quebrada: {recommended, reasons, how}."""
+    reasons, how = [], []
+    xl = [category for category in CATEGORIES if sizes[category] == "XL"]
+    if source == "local":
+        for category in xl:
+            key, minimum, text, tip = SPLIT_LIMITS[category]
+            value = _indicator(engine_output[category], key)
+            if value >= minimum:
+                reasons.append(f"{LABELS[category]}: {text.format(value=value)}.")
+                how.append(f"{LABELS[category]}: {tip}.")
+    if len(xl) >= SPLIT_MIN_XL_DIMENSIONS:
+        reasons.insert(0, f"{len(xl)} dimensões no tamanho máximo (XL): {_join([LABELS[c] for c in xl])}.")
+        for category in xl:
+            tip = f"{LABELS[category]}: {SPLIT_LIMITS[category][3]}."
+            if tip not in how:
+                how.append(tip)
+    return {"recommended": bool(reasons), "reasons": reasons, "how": how}
+
+
 def build_analysis(story, sizes, values, total, criteria, source, engine_output, model=None,
                    mode="textual", images_info=None, visual=None, review=None):
     """Monta o objeto `analysis` da resposta.
@@ -556,4 +597,147 @@ def build_analysis(story, sizes, values, total, criteria, source, engine_output,
                    else build_local_visual_section(review, engine_output["interface_elements"]) if mode == "local_visual"
                    else None),
         "human_review": build_local_human_review(review) if mode == "local_visual" else build_human_review(mode, images_info, visual),
+        "split_suggestion": build_split_suggestion(sizes, source, engine_output),
+    }
+
+
+# Objetivo da história: resumo curto e determinístico da descrição (não usa IA e não muda o cálculo).
+OBJECTIVE_MAX_CHARS = 220
+_USER_STORY = re.compile(
+    r"\bcomo\s+(?:(?:um|uma|o|a)\s+)?(?P<persona>[^,.;:\n]{2,60}?)\s*,?\s+(?:eu\s+)?"
+    r"(?P<verb>quero|gostaria\s+de|preciso(?:\s+de)?|desejo|posso)\s+(?P<action>[^\n]+)",
+    re.IGNORECASE,
+)
+# "para" só indica benefício seguido de verbo no infinitivo ("para agilizar"); "para o diretor" não é benefício.
+_BENEFIT = re.compile(
+    r"[,;]?\s+(?:(?:para\s+que|a\s+fim\s+de|de\s+modo\s+que)\s+(?P<clause>.+)|para\s+(?P<verb>\w+(?:ar|er|ir|or)\b.*))$",
+    re.IGNORECASE,
+)
+_NOUN_START = re.compile(r"^(?:um|uma|uns|umas|o|a|os|as|novo|nova|novos|novas)\b", re.IGNORECASE)
+
+
+def _first_sentence(text):
+    match = re.match(r"(.+?[.!?])(?:\s|$)", text.strip())
+    return (match.group(1) if match else text.strip()).rstrip(" :;,")
+
+
+def _shorten(text, limit=OBJECTIVE_MAX_CHARS):
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:")
+    return cut + "…"
+
+
+def _sentence_case(text):
+    return text[:1].upper() + text[1:]
+
+
+def _distinct(terms):
+    """Remove termos repetidos ignorando acentos e maiúsculas ("valida"/"válida")."""
+    seen, result = set(), []
+    for term in terms:
+        key = "".join(c for c in unicodedata.normalize("NFKD", term.lower()) if not unicodedata.combining(c))
+        if key not in seen:
+            seen.add(key)
+            result.append(term)
+    return result
+
+
+def _scope(engine):
+    story = engine["story"]
+    parts = []
+    rules = engine["business_rules"]
+    if not rules["no_evidence"]:
+        terms = _distinct(_original_terms(story, rules["signals"].get("formula", {}).get("matches", []), limit=6))[:3]
+        decisions = "decision" in rules["signals"]
+        detail = ", ".join(terms + (["decisões condicionais"] if decisions else []))
+        parts.append("regras de negócio" + (f" ({detail})" if detail else ""))
+    interface = engine["interface_elements"]
+    if not interface["no_evidence"]:
+        matches = [m for key in ("screen", "element") for m in interface["signals"].get(key, {}).get("matches", [])]
+        terms = _distinct(_original_terms(story, matches, limit=6))[:3]
+        parts.append("interface" + (f" ({', '.join(terms)})" if terms else ""))
+    boundaries = engine["boundaries"]
+    if not boundaries["no_evidence"]:
+        systems = boundaries.get("systems") or []
+        if systems:
+            parts.append(f"integração com {_join(systems)}")
+        elif "remote" in boundaries["signals"]:
+            parts.append("integração com serviço externo")
+        elif "device" in boundaries["signals"]:
+            devices = _original_terms(story, boundaries["signals"]["device"]["matches"], limit=2)
+            parts.append("dispositivo físico" + (f" ({', '.join(devices)})" if devices else ""))
+    return parts
+
+
+# Modelo de história com seções: o objetivo é o trecho entre "Informações principais" e "1. Contexto".
+OBJECTIVE_SECTION_MAX_CHARS = 3000
+_SECTION_START = re.compile(r"^[ \t#*>-]*informacoes principais[ \t*]*:?[ \t*]*", re.MULTILINE)
+_SECTION_END = re.compile(r"^[ \t#*>-]*1[ \t]*[.)\-–—:]?[ \t]*contexto\b", re.MULTILINE)
+
+
+def _fold(text):
+    """Minúsculas sem acento, 1 caractere por caractere (as posições valem para o texto original)."""
+    folded = []
+    for character in text:
+        decomposed = unicodedata.normalize("NFKD", character.lower())
+        folded.append("".join(c for c in decomposed if not unicodedata.combining(c))[:1] or character)
+    return "".join(folded)
+
+
+def objective_section(story):
+    """Texto entre os títulos "Informações principais" e "1. Contexto", ou None se não houver os dois."""
+    folded = _fold(story)
+    start = _SECTION_START.search(folded)
+    if not start:
+        return None
+    end = _SECTION_END.search(folded, start.end())
+    if not end:
+        return None
+    lines = [line.strip() for line in story[start.end():end.start()].strip().splitlines()]
+    section = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    if not section:
+        return None
+    if len(section) > OBJECTIVE_SECTION_MAX_CHARS:
+        section = section[:OBJECTIVE_SECTION_MAX_CHARS].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+    return section
+
+
+def build_objective(engine):
+    """{text, kind, persona, benefit, scope, source} a partir da história (saída de analyze_locally)."""
+    story = engine["story"].strip()
+    section = objective_section(story)
+    if section:
+        return {
+            "text": section,
+            "kind": "secao",
+            "persona": None,
+            "benefit": None,
+            "scope": [],
+            "source": "Trecho da descrição entre “Informações principais” e “1. Contexto”.",
+        }
+    persona = benefit = None
+    match = _USER_STORY.search(story)
+    if match:
+        persona = _sentence_case(match.group("persona").strip())
+        action = _first_sentence(match.group("action"))
+        found = _BENEFIT.search(action)
+        if found:
+            benefit = found.group(0).strip(" ,;").rstrip(".!?")  # mantém "para…"/"para que…"
+            action = action[:found.start()]
+        action = action.strip().rstrip(".!?,;:")
+        text = ("Entregar " + action) if _NOUN_START.match(action) else _sentence_case(action)
+        source = "Interpretado do formato “Como…, quero…” da descrição."
+    else:
+        first_line = next((line for line in story.splitlines() if line.strip()), story)
+        text = _sentence_case(_first_sentence(first_line).rstrip(".!?"))
+        source = "Baseado na primeira frase da descrição (sem o formato “Como…, quero…”)."
+    return {
+        "text": _shorten(text.rstrip(".!?")) + ".",
+        "kind": "interpretado",
+        "persona": _shorten(persona, 80) if persona else None,
+        "benefit": _shorten(_sentence_case(benefit), 160) if benefit else None,
+        "scope": _scope(engine),
+        "source": source,
     }
